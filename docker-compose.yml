@@ -1,0 +1,172 @@
+services:
+  api-gateway:
+    build:
+      context: .
+      dockerfile: docker/api-gateway/Dockerfile
+    container_name: api-gateway
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_URL: http://localhost:8080
+      DB_CONNECTION: mysql
+      DB_HOST: mysql-gateway
+      DB_PORT: 3306
+      DB_DATABASE: api_gateway
+      DB_USERNAME: laravel
+      DB_PASSWORD: laravel
+      CACHE_STORE: database
+      SESSION_DRIVER: file
+      QUEUE_CONNECTION: database
+      AUTH_SERVICE_BASE_URL: http://auth-service:8000
+      AUTH_SERVICE_CLIENT_ID: api-gateway
+      AUTH_SERVICE_CLIENT_SECRET: change-me
+    depends_on:
+      - mysql-gateway
+      - auth-service
+    ports:
+      - "8080:8000"
+    networks:
+      - backend
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: docker/auth-service/Dockerfile
+    container_name: auth-service
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_URL: http://auth-service:8000
+      DB_CONNECTION: mysql
+      DB_HOST: mysql-auth
+      DB_PORT: 3306
+      DB_DATABASE: auth_service
+      DB_USERNAME: laravel
+      DB_PASSWORD: laravel
+      CACHE_STORE: database
+      SESSION_DRIVER: file
+      QUEUE_CONNECTION: database
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: guest
+      RABBITMQ_PASSWORD: guest
+      GATEWAY_PUBLIC_URL: http://localhost:8080
+      GATEWAY_CLIENT_ID: api-gateway
+      GATEWAY_CLIENT_SECRET: change-me
+      INTER_SERVICE_TOKEN_SECRET: inter-service-secret
+      INTER_SERVICE_TOKEN_TTL_SECONDS: 120
+      INTER_SERVICE_TOKEN_AUDIENCE: auth-service
+    depends_on:
+      - mysql-auth
+      - rabbitmq
+    networks:
+      - backend
+
+  mail-service:
+    build:
+      context: .
+      dockerfile: docker/mail-service/Dockerfile
+    container_name: mail-service
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_URL: http://mail-service:8000
+      DB_CONNECTION: mysql
+      DB_HOST: mysql-mail
+      DB_PORT: 3306
+      DB_DATABASE: mail_service
+      DB_USERNAME: laravel
+      DB_PASSWORD: laravel
+      CACHE_STORE: database
+      SESSION_DRIVER: file
+      QUEUE_CONNECTION: database
+      MAIL_MAILER: smtp
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      MAIL_FROM_ADDRESS: notifications@example.test
+      MAIL_FROM_NAME: mail-service
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: guest
+      RABBITMQ_PASSWORD: guest
+      RABBITMQ_EXCHANGE: user.events
+      RABBITMQ_WELCOME_QUEUE: mail.welcome.v1
+      RABBITMQ_USER_REGISTERED_ROUTING_KEY: user.registered.v1
+    depends_on:
+      - mysql-mail
+      - rabbitmq
+      - mailpit
+    networks:
+      - backend
+
+  mysql-gateway:
+    image: mysql:8.0
+    container_name: mysql-gateway
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: api_gateway
+      MYSQL_USER: laravel
+      MYSQL_PASSWORD: laravel
+    ports:
+      - "33071:3306"
+    volumes:
+      - mysql_gateway_data:/var/lib/mysql
+    networks:
+      - backend
+
+  mysql-auth:
+    image: mysql:8.0
+    container_name: mysql-auth
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: auth_service
+      MYSQL_USER: laravel
+      MYSQL_PASSWORD: laravel
+    ports:
+      - "33072:3306"
+    volumes:
+      - mysql_auth_data:/var/lib/mysql
+    networks:
+      - backend
+
+  mysql-mail:
+    image: mysql:8.0
+    container_name: mysql-mail
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: mail_service
+      MYSQL_USER: laravel
+      MYSQL_PASSWORD: laravel
+    ports:
+      - "33073:3306"
+    volumes:
+      - mysql_mail_data:/var/lib/mysql
+    networks:
+      - backend
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks:
+      - backend
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: mailpit
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    networks:
+      - backend
+
+networks:
+  backend:
+    driver: bridge
+
+volumes:
+  mysql_gateway_data:
+  mysql_auth_data:
+  mysql_mail_data:
